@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">ChargeBattery.pro™</string>
+    <string name="torch_turn_on">Turn On Torch</string>
+    <string name="torch_turn_off">Turn Off Torch</string>
+    <string name="battery_monitor">Battery Telemetry Monitor</string>
+    <string name="fluorescent_clock">Fluorescent Digital Clock</string>
+    <string name="currency_converter">Global Currency Converter</string>
+    <string name="unlock_lifetime">Unlock Lifetime License — $1.00</string>
+    <string name="founder_console">Founder Management Console</string>
+</resources>
