@@ -15,8 +15,8 @@ class BatteryMathTest {
     }
 
     @Test fun supportedCurrentIsConvertedToMilliamps() {
-        assertEquals(1250, BatteryMath.currentMilliamps(1_250_000))
-        assertEquals(-420, BatteryMath.currentMilliamps(-420_000))
+        assertEquals(1250, BatteryMath.currentMilliamps(1_250_000)!!)
+        assertEquals(-420, BatteryMath.currentMilliamps(-420_000)!!)
     }
 
     @Test fun powerCalculationHandlesBothCurrentDirections() {
