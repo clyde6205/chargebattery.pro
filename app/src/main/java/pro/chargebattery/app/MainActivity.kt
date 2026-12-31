@@ -174,8 +174,7 @@ class MainActivity : Activity() {
    } else when(event.action) {
     android.view.MotionEvent.ACTION_DOWN -> {
      dragX=event.rawX; dragY=event.rawY
-     val lp=view.layoutParams as FrameLayout.LayoutParams
-     initialX=lp.leftMargin; initialY=lp.topMargin
+     initialX=view.x.toInt(); initialY=view.y.toInt()
      true
     }
     android.view.MotionEvent.ACTION_MOVE -> {
