@@ -82,14 +82,19 @@ class MainActivity : Activity() {
   val level=i?.getIntExtra(BatteryManager.EXTRA_LEVEL,-1) ?: -1
   val scale=i?.getIntExtra(BatteryManager.EXTRA_SCALE,100) ?: 100
   val pct=if(level>=0 && scale>0) level*100/scale else -1
-  val mv=i?.getIntExtra(BatteryManager.EXTRA_VOLTAGE,0) ?: 0
-  val temp=i?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,0) ?: 0
+  val mv=i?.getIntExtra(BatteryManager.EXTRA_VOLTAGE,Int.MIN_VALUE) ?: Int.MIN_VALUE
+  val temp=i?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,Int.MIN_VALUE) ?: Int.MIN_VALUE
   val plug=i?.getIntExtra(BatteryManager.EXTRA_PLUGGED,0) ?: 0
   val health=i?.getIntExtra(BatteryManager.EXTRA_HEALTH,0) ?: 0
   val bm=getSystemService(BATTERY_SERVICE) as BatteryManager
   val microAmps=bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-  batteryPercent.text=if(pct>=0) "$pct%" else "N/A"
-  batteryDetails.text=if(pro) "Voltage       "+BatteryMath.voltage(mv)+"\nTemperature   "+String.format(Locale.US,"%.1f °C",BatteryMath.temperatureC(temp))+"\nCurrent       "+(microAmps/1000)+" mA\nPower         "+String.format(Locale.US,"%.2f W",BatteryMath.powerWatts(mv,microAmps))+"\nPower source  "+(if(plug==0) "Battery" else "External power")+"\nHealth        "+healthName(health) else "Power source  "+(if(plug==0) "Battery" else "External power")+"\nUpgrade to Pro for voltage, temperature, current, power and battery-health diagnostics."
+  val currentMa=BatteryMath.currentMilliamps(microAmps)
+  val voltageText=if(mv>0) BatteryMath.voltage(mv) else "Unavailable"
+  val temperatureText=if(temp!=Int.MIN_VALUE) String.format(Locale.US,"%.1f °C",BatteryMath.temperatureC(temp)) else "Unavailable"
+  val currentText=currentMa?.let { "$it mA" } ?: "Unavailable (not exposed by this phone)"
+  val powerText=BatteryMath.powerWatts(mv,microAmps)?.let { String.format(Locale.US,"%.2f W",it) } ?: "Unavailable"
+  batteryPercent.text=if(pct in 0..100) "$pct%" else "N/A"
+  batteryDetails.text=if(pro) "Voltage       "+voltageText+"\nTemperature   "+temperatureText+"\nCurrent       "+currentText+"\nPower         "+powerText+"\nPower source  "+(if(plug==0) "Battery" else "External power")+"\nHealth        "+healthName(health) else "Power source  "+(if(plug==0) "Battery" else "External power")+"\nUpgrade to Pro for voltage, temperature, current, power and battery-health diagnostics."
  }
 
  private fun registerBatteryUpdates() {
