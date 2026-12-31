@@ -89,7 +89,7 @@ class MainActivity : Activity() {
   val bm=getSystemService(BATTERY_SERVICE) as BatteryManager
   val microAmps=bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
   batteryPercent.text=if(pct>=0) "$pct%" else "N/A"
-  batteryDetails.text="Voltage       "+BatteryMath.voltage(mv)+"\nTemperature   "+String.format(Locale.US,"%.1f °C",BatteryMath.temperatureC(temp))+"\nCurrent       "+(microAmps/1000)+" mA\nPower         "+String.format(Locale.US,"%.2f W",BatteryMath.powerWatts(mv,microAmps))+"\nPower source  "+(if(plug==0) "Battery" else "External power")+"\nHealth        "+healthName(health)
+  batteryDetails.text=if(pro) "Voltage       "+BatteryMath.voltage(mv)+"\nTemperature   "+String.format(Locale.US,"%.1f °C",BatteryMath.temperatureC(temp))+"\nCurrent       "+(microAmps/1000)+" mA\nPower         "+String.format(Locale.US,"%.2f W",BatteryMath.powerWatts(mv,microAmps))+"\nPower source  "+(if(plug==0) "Battery" else "External power")+"\nHealth        "+healthName(health) else "Power source  "+(if(plug==0) "Battery" else "External power")+"\nUpgrade to Pro for voltage, temperature, current, power and battery-health diagnostics."
  }
 
  private fun registerBatteryUpdates() {
@@ -115,7 +115,8 @@ class MainActivity : Activity() {
    val intent=Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,"ChargeBattery.pro — useful phone tools in one lightweight app. https://chargebattery.pro") }
    startActivity(Intent.createChooser(intent,"Share ChargeBattery.pro"))
   })
-  page.addView(button("Show product QR code") { showQr() })
+  page.addView(button("Show product QR code · Pro") { showQr() })
+  page.addView(button("Restore Pro purchase") { restoreProPurchases() })
   page.addView(label("Torch operation is controlled by Android. Another camera app may temporarily prevent access.",12f,MUTED))
  }
 
@@ -141,7 +142,8 @@ class MainActivity : Activity() {
    clockView.postDelayed(this,1000)
   } }
   clockView.post(tick)
-  page.addView(button("Toggle immersive clock") {
+  page.addView(button("Toggle immersive clock · Pro") {
+   if(!pro) { paywall(); return@button }
    val decor=window.decorView
    decor.systemUiVisibility=if(decor.systemUiVisibility==0) View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY else 0
   })
@@ -189,6 +191,7 @@ class MainActivity : Activity() {
  }
 
  private fun showQr() {
+  if(!pro) { paywall(); return }
   try {
    val matrix=QRCodeWriter().encode("https://chargebattery.pro",BarcodeFormat.QR_CODE,640,640)
    val bmp=Bitmap.createBitmap(640,640,Bitmap.Config.ARGB_8888)
@@ -206,8 +209,8 @@ class MainActivity : Activity() {
     if(result.responseCode==BillingClient.BillingResponseCode.OK && purchases!=null) {
      purchases.filter { it.products.contains(sku) && it.purchaseState==Purchase.PurchaseState.PURCHASED }.forEach { purchase ->
       if(!purchase.isAcknowledged) billing.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(purchase.purchaseToken).build()) { ack ->
-       if(ack.responseCode==BillingClient.BillingResponseCode.OK) runOnUiThread { pro=true; toast("Lifetime Pro unlocked") }
-      } else { pro=true; toast("Lifetime Pro unlocked") }
+       if(ack.responseCode==BillingClient.BillingResponseCode.OK) runOnUiThread { pro=true; refreshBattery(); toast("Lifetime Pro unlocked") }
+      } else { pro=true; refreshBattery(); toast("Lifetime Pro unlocked") }
      }
     } else if(result.responseCode!=BillingClient.BillingResponseCode.USER_CANCELED) toast("Purchase not completed")
    }
@@ -227,13 +230,25 @@ class MainActivity : Activity() {
   })
  }
 
+ private fun restoreProPurchases() {
+  if(!::billing.isInitialized || !billing.isReady) { toast("Google Play Billing is not ready yet"); return }
+  billing.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()) { result,items ->
+   runOnUiThread {
+    if(result.responseCode==BillingClient.BillingResponseCode.OK && items.any { it.products.contains(sku) && it.purchaseState==Purchase.PurchaseState.PURCHASED }) { pro=true; refreshBattery(); toast("Lifetime Pro restored") }
+    else if(result.responseCode==BillingClient.BillingResponseCode.OK) toast("No previous Pro purchase found on this Play account")
+    else toast("Could not check purchases. Try again later.")
+   }
+  }
+ }
+
  private fun paywall() {
   if(pro) { toast("Lifetime Pro is active for this Play account"); return }
   val details=product
   if(details==null) {
    AlertDialog.Builder(this).setTitle("ChargeBattery Pro · $2.99 once")
-    .setMessage("Google Play checkout becomes available after the non-consumable product chargebattery_pro_lifetime_299 is configured and published to a testing or production track in Play Console.")
-    .setPositiveButton("Close",null).show()
+    .setMessage("Lifetime Pro unlocks advanced battery diagnostics, product QR sharing and immersive night-clock controls. Google Play checkout requires the non-consumable product chargebattery_pro_lifetime_299 to be configured in Play Console.")
+    .setPositiveButton("Restore purchases") { _,_ -> restoreProPurchases() }
+    .setNegativeButton("Close",null).show()
    return
   }
   val line=BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details).build()
