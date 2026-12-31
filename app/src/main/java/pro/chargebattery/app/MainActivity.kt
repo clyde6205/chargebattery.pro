@@ -148,7 +148,7 @@ class MainActivity : Activity() {
   val date=label("",16f,0xFFB8C5D8.toInt()).apply { gravity=Gravity.CENTER }
   clockBox.addView(clockView)
   clockBox.addView(date)
-  val stageParams=FrameLayout.LayoutParams(-1,-2).apply {
+  val stageParams=FrameLayout.LayoutParams(-2,-2).apply {
    gravity=if(customPosition) Gravity.TOP or Gravity.START else when(position) { 0->Gravity.TOP or Gravity.CENTER_HORIZONTAL; 2->Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; else->Gravity.CENTER }
    topMargin=if(customPosition) prefs.getInt("clockY",dp(18)) else dp(18)
    leftMargin=if(customPosition) prefs.getInt("clockX",0) else 0
