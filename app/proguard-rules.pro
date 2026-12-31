@@ -1,2 +1,0 @@
--keep class com.android.billingclient.** { *; }
--dontwarn com.google.zxing.**

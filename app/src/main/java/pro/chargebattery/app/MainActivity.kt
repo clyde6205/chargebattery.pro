@@ -1,6 +1,8 @@
 package pro.chargebattery.app
 
 import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
 import android.app.AlertDialog
 import android.content.*
 import android.graphics.Bitmap
@@ -82,7 +84,7 @@ class MainActivity : Activity() {
   val bm=getSystemService(BATTERY_SERVICE) as BatteryManager
   val microAmps=bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
   batteryPercent.text=if(pct>=0) "$pct%" else "N/A"
-  batteryDetails.text="Voltage       "+BatteryMath.voltage(mv)+"\nTemperature   "+String.format(Locale.US,"%.1f °C",BatteryMath.temperatureC(temp))+"\nCurrent       "+(microAmps/1000)+" mA\nPower         "+String.format(Locale.US,"%.2f W",BatteryMath.powerWatts(mv,microAmps))+"\nPower source  "+if(plug==0) "Battery" else "External power"+"\nHealth        "+healthName(health)
+  batteryDetails.text="Voltage       "+BatteryMath.voltage(mv)+"\nTemperature   "+String.format(Locale.US,"%.1f °C",BatteryMath.temperatureC(temp))+"\nCurrent       "+(microAmps/1000)+" mA\nPower         "+String.format(Locale.US,"%.2f W",BatteryMath.powerWatts(mv,microAmps))+"\nPower source  "+(if(plug==0) "Battery" else "External power")+"\nHealth        "+healthName(health)
  }
 
  private fun findFlash() {
@@ -107,6 +109,7 @@ class MainActivity : Activity() {
  }
 
  private fun toggleTorch() {
+  if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) { requestPermissions(arrayOf(Manifest.permission.CAMERA),42); return }
   val id=flashCamera ?: run { toast("This device has no supported camera flash"); return }
   try { torch=!torch; (getSystemService(CAMERA_SERVICE) as CameraManager).setTorchMode(id,torch); tools() }
   catch (_:Exception) { torch=false; toast("Flashlight unavailable. Close camera apps and retry.") }
@@ -164,6 +167,12 @@ class MainActivity : Activity() {
   hint=hintText; setText(value); setTextColor(WHITE); setHintTextColor(MUTED)
   inputType=if(code) android.text.InputType.TYPE_CLASS_TEXT else android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
   if(code) filters=arrayOf(android.text.InputFilter.LengthFilter(3))
+ }
+
+ override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray) {
+  super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+  if(requestCode==42 && grantResults.firstOrNull()==PackageManager.PERMISSION_GRANTED) toggleTorch()
+  else if(requestCode==42) toast("Camera permission is needed to control the flashlight")
  }
 
  private fun showQr() {
