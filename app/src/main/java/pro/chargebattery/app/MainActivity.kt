@@ -131,51 +131,112 @@ class MainActivity : Activity() {
   window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
   page.removeAllViews()
   page.addView(label("NIGHT DISPLAY",11f,ACCENT))
-  clockView=label("",42f,WHITE,true).apply { gravity=Gravity.CENTER }
-  page.addView(clockView,LinearLayout.LayoutParams(-1,dp(190)))
-  val date=label("",16f,MUTED).apply { gravity=Gravity.CENTER }
-  page.addView(date)
+  val prefs=getSharedPreferences("night_clock",MODE_PRIVATE)
+  var is24=prefs.getBoolean("format24",false)
+  var locked=prefs.getBoolean("locked",false)
+  var size=prefs.getInt("size",42)
+  var position=prefs.getInt("position",1).coerceIn(0,2)
+  val stage=FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+  val clockBox=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER }
+  clockView=label("",size.toFloat(),Color.WHITE,true).apply { gravity=Gravity.CENTER; setPadding(dp(12),dp(8),dp(12),dp(8)) }
+  val date=label("",16f,0xFFB8C5D8.toInt()).apply { gravity=Gravity.CENTER }
+  clockBox.addView(clockView)
+  clockBox.addView(date)
+  val stageParams=FrameLayout.LayoutParams(-1,-2).apply {
+   gravity=when(position) { 0->Gravity.TOP or Gravity.CENTER_HORIZONTAL; 2->Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; else->Gravity.CENTER }
+   topMargin=dp(18); bottomMargin=dp(18)
+  }
+  stage.addView(clockBox,stageParams)
+  page.addView(stage,LinearLayout.LayoutParams(-1,dp(300)))
+  fun redrawPosition() {
+   val p=clockBox.layoutParams as FrameLayout.LayoutParams
+   p.gravity=when(position) { 0->Gravity.TOP or Gravity.CENTER_HORIZONTAL; 2->Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; else->Gravity.CENTER }
+   clockBox.layoutParams=p
+  }
   val tick=object:Runnable { override fun run() {
    if(!::clockView.isInitialized || clockView.parent==null) return
-   clockView.text=SimpleDateFormat("h:mm:ss a",Locale.getDefault()).format(Date())
-   date.text=SimpleDateFormat("EEEE, d MMMM yyyy",Locale.getDefault()).format(Date())
+   val now=Date()
+   clockView.text=SimpleDateFormat(if(is24) "HH:mm:ss" else "h:mm:ss a",Locale.getDefault()).format(now)
+   date.text=SimpleDateFormat("EEEE, d MMMM yyyy",Locale.getDefault()).format(now)
    clockView.postDelayed(this,1000)
   } }
   clockView.post(tick)
+  page.addView(button(if(is24) "Use 12-hour time" else "Use 24-hour time") {
+   is24=!is24; prefs.edit().putBoolean("format24",is24).apply()
+  })
+  page.addView(label("Clock size",13f,MUTED))
+  val sizeControl=SeekBar(this).apply { max=88; progress=(size-24).coerceIn(0,88) }
+  page.addView(sizeControl)
+  sizeControl.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
+   override fun onProgressChanged(seek:SeekBar?,progress:Int,fromUser:Boolean) {
+    size=24+progress; clockView.textSize=size.toFloat()
+    prefs.edit().putInt("size",size).apply()
+   }
+   override fun onStartTrackingTouch(seek:SeekBar?) {}
+   override fun onStopTrackingTouch(seek:SeekBar?) {}
+  })
+  val positionRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER }
+  listOf("Top","Center","Bottom").forEachIndexed { index,name ->
+   positionRow.addView(button(name) {
+    if(!locked) { position=index; prefs.edit().putInt("position",position).apply(); redrawPosition() }
+    else toast("Unlock clock position to move it")
+   },LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(4) })
+  }
+  page.addView(positionRow)
+  page.addView(button(if(locked) "Unlock clock position" else "Lock clock position") {
+   locked=!locked; prefs.edit().putBoolean("locked",locked).apply()
+   toast(if(locked) "Clock position locked" else "Clock position unlocked")
+  })
   page.addView(button("Toggle immersive clock · Pro") {
    if(!pro) { paywall(); return@button }
    val decor=window.decorView
    decor.systemUiVisibility=if(decor.systemUiVisibility==0) View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY else 0
   })
-  page.addView(label("The clock uses your phone's local time. Keep the display awake while this screen is open; use low brightness overnight.",12f,MUTED))
+  page.addView(label("Your local device time and date are displayed. Size, vertical position, lock and 12/24-hour format are saved on this device.",12f,MUTED))
  }
 
  private fun currency() {
   window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
   page.removeAllViews()
   page.addView(label("WORLD CURRENCY CONVERTER",11f,ACCENT))
-  page.addView(label("Simple, clear reference rates",25f,WHITE,true))
+  page.addView(label("Reference exchange rates",25f,WHITE,true))
   val amount=field("Amount","100",false)
-  val from=field("From currency (ISO 4217)","USD",true)
-  val to=field("To currency (ISO 4217)","EUR",true)
-  page.addView(amount); page.addView(from); page.addView(to)
-  val output=label("Rates supplied by Frankfurter / ECB reference data.",15f,ACCENT)
+  val currencies=listOf("USD","EUR","GBP","JPY","CAD","AUD","CHF","CNY","INR","PHP","BRL","MXN","ZAR","NGN","KES","SGD","NZD","SEK","NOK","DKK","PLN","THB","IDR","MYR","KRW","TRY","AED","SAR","HKD","TWD")
+  fun spinner(selected:String)=Spinner(this).apply {
+   adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,currencies)
+   setSelection(currencies.indexOf(selected).coerceAtLeast(0))
+  }
+  val from=spinner("USD")
+  val to=spinner("EUR")
+  page.addView(label("Amount",12f,MUTED)); page.addView(amount)
+  page.addView(label("From",12f,MUTED)); page.addView(from)
+  page.addView(button("Swap currencies ⇄") {
+   val a=from.selectedItemPosition; val b=to.selectedItemPosition
+   from.setSelection(b); to.setSelection(a)
+  })
+  page.addView(label("To",12f,MUTED)); page.addView(to)
+  val output=label("Choose currencies and tap Convert.",15f,ACCENT)
   page.addView(button("Convert currency") {
    val n=amount.text.toString().toDoubleOrNull()
-   val a=from.text.toString().trim().uppercase(Locale.US)
-   val b=to.text.toString().trim().uppercase(Locale.US)
-   if(n==null || n<=0 || !a.matches(Regex("[A-Z]{3}")) || !b.matches(Regex("[A-Z]{3}"))) { toast("Enter a positive amount and 3-letter currency codes"); return@button }
+   val a=from.selectedItem?.toString() ?: "USD"
+   val b=to.selectedItem?.toString() ?: "EUR"
+   if(n==null || !n.isFinite() || n<=0) { toast("Enter a valid positive amount"); return@button }
    output.text="Loading latest available reference rate…"
    worker.execute {
+    var connection: java.net.HttpURLConnection?=null
     try {
-     val data=JSONObject(URL("https://api.frankfurter.app/latest?amount=$n&from=$a&to=$b").readText())
+     val url=URL("https://api.frankfurter.app/latest?amount=${n}&from=${a}&to=${b}")
+     connection=(url.openConnection() as java.net.HttpURLConnection).apply { connectTimeout=8000; readTimeout=8000; requestMethod="GET" }
+     if(connection.responseCode !in 200..299) throw IllegalStateException("HTTP ${connection.responseCode}")
+     val data=JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
      val converted=data.getJSONObject("rates").getDouble(b)
-     runOnUiThread { output.text=String.format(Locale.getDefault(),"%,.2f %s = %,.2f %s\nRate date: %s",n,a,converted,b,data.optString("date")) }
-    } catch (_:Exception) { runOnUiThread { output.text="Rate unavailable. Check your connection and currency codes." } }
+     runOnUiThread { output.text=String.format(Locale.getDefault(),"%,.2f %s = %,.2f %s\nReference date: %s",n,a,converted,b,data.optString("date","unknown")) }
+    } catch (_:Exception) { runOnUiThread { output.text="Rate unavailable for this currency pair. Check connection and retry." } }
+    finally { connection?.disconnect() }
    }
   })
   page.addView(output)
-  page.addView(label("These are reference rates, not live trading quotes. Availability and timestamps vary by currency and market holidays.",12f,MUTED))
+  page.addView(label("Reference rates are not trading quotes. Rates are dated and may not update on weekends or public holidays. If a pair is unsupported, the app reports an error rather than showing a made-up result.",12f,MUTED))
  }
 
  private fun field(hintText:String,value:String,code:Boolean):EditText = EditText(this).apply {
