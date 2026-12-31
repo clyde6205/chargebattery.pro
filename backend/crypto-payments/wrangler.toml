@@ -1,0 +1,12 @@
+name = "chargebattery-crypto-payments"
+main = "src/index.ts"
+compatibility_date = "2026-12-31"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "chargebattery-payments"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[vars]
+NOWPAYMENTS_API_BASE = "https://api.nowpayments.io/v1"
+APP_PRICE_USD = "2.99"
