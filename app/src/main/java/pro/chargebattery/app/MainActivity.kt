@@ -32,6 +32,7 @@ class MainActivity : Activity() {
  private lateinit var batteryPercent: TextView
  private lateinit var batteryDetails: TextView
  private lateinit var clockView: TextView
+ private var clockTicker: Runnable? = null
  private lateinit var billing: BillingClient
  private var pro = false
  private var torch = false
@@ -64,6 +65,7 @@ class MainActivity : Activity() {
  }
 
  private fun dashboard() {
+  stopClockTicker()
   window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
   page.removeAllViews()
   page.addView(label("LIVE BATTERY INTELLIGENCE",11f,ACCENT))
@@ -110,6 +112,7 @@ class MainActivity : Activity() {
  }
 
  private fun tools() {
+  stopClockTicker()
   window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
   page.removeAllViews()
   page.addView(label("QUICK ACCESS",11f,ACCENT))
@@ -133,6 +136,7 @@ class MainActivity : Activity() {
  }
 
  private fun clock() {
+  stopClockTicker()
   window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
   page.removeAllViews()
   page.addView(label("NIGHT DISPLAY",11f,ACCENT))
@@ -201,6 +205,7 @@ class MainActivity : Activity() {
    date.text=SimpleDateFormat("EEEE, d MMMM yyyy",Locale.getDefault()).format(now)
    clockView.postDelayed(this,1000)
   } }
+  clockTicker=tick
   clockView.post(tick)
   page.addView(button(if(is24) "Use 12-hour time" else "Use 24-hour time") {
    is24=!is24; prefs.edit().putBoolean("format24",is24).apply()
@@ -242,6 +247,7 @@ class MainActivity : Activity() {
  }
 
  private fun currency() {
+  stopClockTicker()
   window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
   page.removeAllViews()
   page.addView(label("WORLD CURRENCY CONVERTER",11f,ACCENT))
@@ -370,6 +376,11 @@ class MainActivity : Activity() {
  private fun label(value:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply {
   text=value; textSize=size; setTextColor(color); if(bold) typeface=android.graphics.Typeface.DEFAULT_BOLD; setPadding(0,dp(8),0,dp(8))
  }
+ private fun stopClockTicker() {
+  val ticker=clockTicker ?: return
+  if(::clockView.isInitialized) clockView.removeCallbacks(ticker)
+  clockTicker=null
+ }
  private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
  private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
  private fun healthName(v:Int)=when(v) {
@@ -381,6 +392,7 @@ class MainActivity : Activity() {
   else->"Unknown / unavailable"
  }
  override fun onDestroy() {
+  stopClockTicker()
   batteryReceiver?.let { try { unregisterReceiver(it) } catch (_:Exception) {} }
   window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
   if(::billing.isInitialized) billing.endConnection()
