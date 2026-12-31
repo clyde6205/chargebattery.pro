@@ -220,7 +220,7 @@ class MainActivity : Activity() {
    override fun onBillingSetupFinished(result:BillingResult) {
     if(result.responseCode==BillingClient.BillingResponseCode.OK) {
      val query=QueryProductDetailsParams.newBuilder().setProductList(listOf(QueryProductDetailsParams.Product.newBuilder().setProductId(sku).setProductType(BillingClient.ProductType.INAPP).build())).build()
-     billing.queryProductDetailsAsync(query) { _,details -> product=details.productDetailsList.firstOrNull() }
+     billing.queryProductDetailsAsync(query) { _,details -> product=details.firstOrNull() }
      billing.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()) { r,items ->
       if(r.responseCode==BillingClient.BillingResponseCode.OK && items.any { it.products.contains(sku) && it.purchaseState==Purchase.PurchaseState.PURCHASED }) pro=true
      }
