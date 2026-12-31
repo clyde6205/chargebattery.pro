@@ -1,0 +1,249 @@
+package pro.chargebattery.app
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.*
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.os.BatteryManager
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.*
+import com.android.billingclient.api.*
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
+import org.json.JSONObject
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+
+class MainActivity : Activity() {
+ private val worker = Executors.newSingleThreadExecutor()
+ private lateinit var page: LinearLayout
+ private lateinit var batteryPercent: TextView
+ private lateinit var batteryDetails: TextView
+ private lateinit var clockView: TextView
+ private lateinit var billing: BillingClient
+ private var pro = false
+ private var torch = false
+ private var flashCamera: String? = null
+ private var product: ProductDetails? = null
+ private val sku = "chargebattery_pro_lifetime_299"
+
+ override fun onCreate(savedInstanceState: Bundle?) {
+  super.onCreate(savedInstanceState)
+  window.statusBarColor = Color.rgb(8,13,23)
+  window.navigationBarColor = Color.rgb(8,13,23)
+  val shell = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(16),dp(18),dp(12)); setBackgroundColor(BG) }
+  val header = LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
+  header.addView(label("CHARGE\nBATTERY.PRO",19f,WHITE,true),LinearLayout.LayoutParams(0,-2,1f))
+  header.addView(button("PRO · $2.99") { paywall() })
+  shell.addView(header)
+  shell.addView(label("SMART PHONE UTILITIES  /  VERSION 1.0",10f,MUTED).apply { setPadding(0,dp(15),0,dp(8)) })
+  val nav = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
+  listOf("Battery","Tools","Clock","FX").forEach { name -> nav.addView(button(name) { when(name) { "Battery"->dashboard(); "Tools"->tools(); "Clock"->clock(); else->currency() } },LinearLayout.LayoutParams(0,dp(44),1f).apply { marginEnd=dp(3) }) }
+  shell.addView(nav)
+  val scroll=ScrollView(this)
+  page=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(0,dp(15),0,dp(10)) }
+  scroll.addView(page); shell.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+  setContentView(shell)
+  findFlash()
+  initBilling()
+  dashboard()
+ }
+
+ private fun dashboard() {
+  page.removeAllViews()
+  page.addView(label("LIVE BATTERY INTELLIGENCE",11f,ACCENT))
+  batteryPercent=label("--%",66f,WHITE,true).apply { gravity=Gravity.CENTER }
+  page.addView(batteryPercent,LinearLayout.LayoutParams(-1,dp(160)))
+  page.addView(label("DEVICE TELEMETRY",11f,MUTED))
+  batteryDetails=label("Reading Android battery sensors…",15f,WHITE)
+  page.addView(batteryDetails)
+  page.addView(button("Refresh sensor readings") { refreshBattery() })
+  page.addView(label("Measurements depend on the sensors exposed by your phone. Unsupported readings are not fabricated.",12f,MUTED))
+  refreshBattery()
+ }
+
+ private fun refreshBattery() {
+  val i=registerReceiver(null,IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+  val level=i?.getIntExtra(BatteryManager.EXTRA_LEVEL,-1) ?: -1
+  val scale=i?.getIntExtra(BatteryManager.EXTRA_SCALE,100) ?: 100
+  val pct=if(level>=0 && scale>0) level*100/scale else -1
+  val mv=i?.getIntExtra(BatteryManager.EXTRA_VOLTAGE,0) ?: 0
+  val temp=i?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,0) ?: 0
+  val plug=i?.getIntExtra(BatteryManager.EXTRA_PLUGGED,0) ?: 0
+  val health=i?.getIntExtra(BatteryManager.EXTRA_HEALTH,0) ?: 0
+  val bm=getSystemService(BATTERY_SERVICE) as BatteryManager
+  val microAmps=bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+  batteryPercent.text=if(pct>=0) "$pct%" else "N/A"
+  batteryDetails.text="Voltage       "+BatteryMath.voltage(mv)+"\nTemperature   "+String.format(Locale.US,"%.1f °C",BatteryMath.temperatureC(temp))+"\nCurrent       "+(microAmps/1000)+" mA\nPower         "+String.format(Locale.US,"%.2f W",BatteryMath.powerWatts(mv,microAmps))+"\nPower source  "+if(plug==0) "Battery" else "External power"+"\nHealth        "+healthName(health)
+ }
+
+ private fun findFlash() {
+  try {
+   val cm=getSystemService(CAMERA_SERVICE) as CameraManager
+   flashCamera=cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE)==true }
+  } catch (_:Exception) { flashCamera=null }
+ }
+
+ private fun tools() {
+  page.removeAllViews()
+  page.addView(label("QUICK ACCESS",11f,ACCENT))
+  page.addView(label("Torch & sharing",27f,WHITE,true))
+  page.addView(label("Use the phone's built-in LED flash or share the official product link.",14f,MUTED))
+  page.addView(button(if(torch) "Turn flashlight OFF" else "Turn flashlight ON") { toggleTorch() })
+  page.addView(button("Share ChargeBattery.pro") {
+   val intent=Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,"ChargeBattery.pro — useful phone tools in one lightweight app. https://chargebattery.pro") }
+   startActivity(Intent.createChooser(intent,"Share ChargeBattery.pro"))
+  })
+  page.addView(button("Show product QR code") { showQr() })
+  page.addView(label("Torch operation is controlled by Android. Another camera app may temporarily prevent access.",12f,MUTED))
+ }
+
+ private fun toggleTorch() {
+  val id=flashCamera ?: run { toast("This device has no supported camera flash"); return }
+  try { torch=!torch; (getSystemService(CAMERA_SERVICE) as CameraManager).setTorchMode(id,torch); tools() }
+  catch (_:Exception) { torch=false; toast("Flashlight unavailable. Close camera apps and retry.") }
+ }
+
+ private fun clock() {
+  page.removeAllViews()
+  page.addView(label("NIGHT DISPLAY",11f,ACCENT))
+  clockView=label("",42f,WHITE,true).apply { gravity=Gravity.CENTER }
+  page.addView(clockView,LinearLayout.LayoutParams(-1,dp(190)))
+  val date=label("",16f,MUTED).apply { gravity=Gravity.CENTER }
+  page.addView(date)
+  val tick=object:Runnable { override fun run() {
+   if(!::clockView.isInitialized || clockView.parent==null) return
+   clockView.text=SimpleDateFormat("h:mm:ss a",Locale.getDefault()).format(Date())
+   date.text=SimpleDateFormat("EEEE, d MMMM yyyy",Locale.getDefault()).format(Date())
+   clockView.postDelayed(this,1000)
+  } }
+  clockView.post(tick)
+  page.addView(button("Toggle immersive clock") {
+   val decor=window.decorView
+   decor.systemUiVisibility=if(decor.systemUiVisibility==0) View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY else 0
+  })
+  page.addView(label("The clock uses your phone's local time. Keep the display awake while this screen is open; use low brightness overnight.",12f,MUTED))
+ }
+
+ private fun currency() {
+  page.removeAllViews()
+  page.addView(label("WORLD CURRENCY CONVERTER",11f,ACCENT))
+  page.addView(label("Simple, clear reference rates",25f,WHITE,true))
+  val amount=field("Amount","100",false)
+  val from=field("From currency (ISO 4217)","USD",true)
+  val to=field("To currency (ISO 4217)","EUR",true)
+  page.addView(amount); page.addView(from); page.addView(to)
+  val output=label("Rates supplied by Frankfurter / ECB reference data.",15f,ACCENT)
+  page.addView(button("Convert currency") {
+   val n=amount.text.toString().toDoubleOrNull()
+   val a=from.text.toString().trim().uppercase(Locale.US)
+   val b=to.text.toString().trim().uppercase(Locale.US)
+   if(n==null || n<=0 || !a.matches(Regex("[A-Z]{3}")) || !b.matches(Regex("[A-Z]{3}"))) { toast("Enter a positive amount and 3-letter currency codes"); return@button }
+   output.text="Loading latest available reference rate…"
+   worker.execute {
+    try {
+     val data=JSONObject(URL("https://api.frankfurter.app/latest?amount=$n&from=$a&to=$b").readText())
+     val converted=data.getJSONObject("rates").getDouble(b)
+     runOnUiThread { output.text=String.format(Locale.getDefault(),"%,.2f %s = %,.2f %s\nRate date: %s",n,a,converted,b,data.optString("date")) }
+    } catch (_:Exception) { runOnUiThread { output.text="Rate unavailable. Check your connection and currency codes." } }
+   }
+  })
+  page.addView(output)
+  page.addView(label("These are reference rates, not live trading quotes. Availability and timestamps vary by currency and market holidays.",12f,MUTED))
+ }
+
+ private fun field(hintText:String,value:String,code:Boolean):EditText = EditText(this).apply {
+  hint=hintText; setText(value); setTextColor(WHITE); setHintTextColor(MUTED)
+  inputType=if(code) android.text.InputType.TYPE_CLASS_TEXT else android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+  if(code) filters=arrayOf(android.text.InputFilter.LengthFilter(3))
+ }
+
+ private fun showQr() {
+  try {
+   val matrix=QRCodeWriter().encode("https://chargebattery.pro",BarcodeFormat.QR_CODE,640,640)
+   val bmp=Bitmap.createBitmap(640,640,Bitmap.Config.ARGB_8888)
+   for(x in 0 until 640) for(y in 0 until 640) bmp.setPixel(x,y,if(matrix[x,y]) Color.BLACK else Color.WHITE)
+   val image=ImageView(this).apply { setImageBitmap(bmp); adjustViewBounds=true; setPadding(dp(12),dp(12),dp(12),dp(12)) }
+   AlertDialog.Builder(this).setTitle("ChargeBattery.pro QR").setView(image).setPositiveButton("Share link") { _,_ ->
+    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,"https://chargebattery.pro") },"Share product link"))
+   }.setNegativeButton("Close",null).show()
+  } catch (_:Exception) { toast("QR creation failed") }
+ }
+
+ private fun initBilling() {
+  billing=BillingClient.newBuilder(this)
+   .setListener { result,purchases ->
+    if(result.responseCode==BillingClient.BillingResponseCode.OK && purchases!=null) {
+     purchases.filter { it.products.contains(sku) && it.purchaseState==Purchase.PurchaseState.PURCHASED }.forEach { purchase ->
+      if(!purchase.isAcknowledged) billing.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(purchase.purchaseToken).build()) { ack ->
+       if(ack.responseCode==BillingClient.BillingResponseCode.OK) runOnUiThread { pro=true; toast("Lifetime Pro unlocked") }
+      } else { pro=true; toast("Lifetime Pro unlocked") }
+     }
+    } else if(result.responseCode!=BillingClient.BillingResponseCode.USER_CANCELED) toast("Purchase not completed")
+   }
+   .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
+   .build()
+  billing.startConnection(object:BillingClientStateListener {
+   override fun onBillingSetupFinished(result:BillingResult) {
+    if(result.responseCode==BillingClient.BillingResponseCode.OK) {
+     val query=QueryProductDetailsParams.newBuilder().setProductList(listOf(QueryProductDetailsParams.Product.newBuilder().setProductId(sku).setProductType(BillingClient.ProductType.INAPP).build())).build()
+     billing.queryProductDetailsAsync(query) { _,details -> product=details.productDetailsList.firstOrNull() }
+     billing.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()) { r,items ->
+      if(r.responseCode==BillingClient.BillingResponseCode.OK && items.any { it.products.contains(sku) && it.purchaseState==Purchase.PurchaseState.PURCHASED }) pro=true
+     }
+    }
+   }
+   override fun onBillingServiceDisconnected() {}
+  })
+ }
+
+ private fun paywall() {
+  if(pro) { toast("Lifetime Pro is active for this Play account"); return }
+  val details=product
+  if(details==null) {
+   AlertDialog.Builder(this).setTitle("ChargeBattery Pro · $2.99 once")
+    .setMessage("Google Play checkout becomes available after the non-consumable product chargebattery_pro_lifetime_299 is configured and published to a testing or production track in Play Console.")
+    .setPositiveButton("Close",null).show()
+   return
+  }
+  val line=BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details).build()
+  billing.launchBillingFlow(this,BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(line)).build())
+ }
+
+ private fun button(textValue:String,action:()->Unit)=Button(this).apply {
+  text=textValue; textSize=12f; setTextColor(WHITE); setBackgroundColor(BLUE); setOnClickListener { action() }
+ }
+ private fun label(value:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply {
+  text=value; textSize=size; setTextColor(color); if(bold) typeface=android.graphics.Typeface.DEFAULT_BOLD; setPadding(0,dp(8),0,dp(8))
+ }
+ private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
+ private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
+ private fun healthName(v:Int)=when(v) {
+  BatteryManager.BATTERY_HEALTH_GOOD->"Good"
+  BatteryManager.BATTERY_HEALTH_OVERHEAT->"Overheating"
+  BatteryManager.BATTERY_HEALTH_DEAD->"Dead"
+  BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE->"Over-voltage"
+  BatteryManager.BATTERY_HEALTH_COLD->"Cold"
+  else->"Unknown / unavailable"
+ }
+ override fun onDestroy() {
+  if(::billing.isInitialized) billing.endConnection()
+  worker.shutdownNow()
+  super.onDestroy()
+ }
+ companion object {
+  private const val BG=0xFF080D17.toInt()
+  private const val WHITE=Color.WHITE
+  private const val MUTED=0xFF9AA8BC.toInt()
+  private const val ACCENT=0xFF69D5FF.toInt()
+  private const val BLUE=0xFF1C5BA6.toInt()
+ }
+}
