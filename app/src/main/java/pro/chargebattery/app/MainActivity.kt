@@ -7,6 +7,8 @@ import android.app.AlertDialog
 import android.content.*
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.WindowManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.os.BatteryManager
@@ -35,6 +37,7 @@ class MainActivity : Activity() {
  private var torch = false
  private var flashCamera: String? = null
  private var product: ProductDetails? = null
+ private var batteryReceiver: BroadcastReceiver? = null
  private val sku = "chargebattery_pro_lifetime_299"
 
  override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,9 +60,11 @@ class MainActivity : Activity() {
   findFlash()
   initBilling()
   dashboard()
+  registerBatteryUpdates()
  }
 
  private fun dashboard() {
+  window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
   page.removeAllViews()
   page.addView(label("LIVE BATTERY INTELLIGENCE",11f,ACCENT))
   batteryPercent=label("--%",66f,WHITE,true).apply { gravity=Gravity.CENTER }
@@ -87,6 +92,11 @@ class MainActivity : Activity() {
   batteryDetails.text="Voltage       "+BatteryMath.voltage(mv)+"\nTemperature   "+String.format(Locale.US,"%.1f °C",BatteryMath.temperatureC(temp))+"\nCurrent       "+(microAmps/1000)+" mA\nPower         "+String.format(Locale.US,"%.2f W",BatteryMath.powerWatts(mv,microAmps))+"\nPower source  "+(if(plug==0) "Battery" else "External power")+"\nHealth        "+healthName(health)
  }
 
+ private fun registerBatteryUpdates() {
+  batteryReceiver=object:BroadcastReceiver() { override fun onReceive(context:Context?,intent:Intent?) { if(::batteryPercent.isInitialized) refreshBattery() } }
+  registerReceiver(batteryReceiver,IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+ }
+
  private fun findFlash() {
   try {
    val cm=getSystemService(CAMERA_SERVICE) as CameraManager
@@ -95,6 +105,7 @@ class MainActivity : Activity() {
  }
 
  private fun tools() {
+  window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
   page.removeAllViews()
   page.addView(label("QUICK ACCESS",11f,ACCENT))
   page.addView(label("Torch & sharing",27f,WHITE,true))
@@ -116,6 +127,7 @@ class MainActivity : Activity() {
  }
 
  private fun clock() {
+  window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
   page.removeAllViews()
   page.addView(label("NIGHT DISPLAY",11f,ACCENT))
   clockView=label("",42f,WHITE,true).apply { gravity=Gravity.CENTER }
@@ -137,6 +149,7 @@ class MainActivity : Activity() {
  }
 
  private fun currency() {
+  window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
   page.removeAllViews()
   page.addView(label("WORLD CURRENCY CONVERTER",11f,ACCENT))
   page.addView(label("Simple, clear reference rates",25f,WHITE,true))
@@ -228,7 +241,9 @@ class MainActivity : Activity() {
  }
 
  private fun button(textValue:String,action:()->Unit)=Button(this).apply {
-  text=textValue; textSize=12f; setTextColor(WHITE); setBackgroundColor(BLUE); setOnClickListener { action() }
+  text=textValue; textSize=12f; isAllCaps=false; setTextColor(WHITE); setPadding(dp(14),dp(8),dp(14),dp(8))
+  background=GradientDrawable().apply { shape=GradientDrawable.RECTANGLE; cornerRadius=dp(14).toFloat(); setColor(BLUE) }
+  elevation=dp(2).toFloat(); setOnClickListener { action() }
  }
  private fun label(value:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply {
   text=value; textSize=size; setTextColor(color); if(bold) typeface=android.graphics.Typeface.DEFAULT_BOLD; setPadding(0,dp(8),0,dp(8))
@@ -244,6 +259,8 @@ class MainActivity : Activity() {
   else->"Unknown / unavailable"
  }
  override fun onDestroy() {
+  batteryReceiver?.let { try { unregisterReceiver(it) } catch (_:Exception) {} }
+  window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
   if(::billing.isInitialized) billing.endConnection()
   worker.shutdownNow()
   super.onDestroy()
