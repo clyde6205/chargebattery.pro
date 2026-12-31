@@ -141,6 +141,7 @@ class MainActivity : Activity() {
   var locked=prefs.getBoolean("locked",false)
   var size=prefs.getInt("size",42)
   var position=prefs.getInt("position",1).coerceIn(0,2)
+  var customPosition=prefs.getBoolean("customPosition",false)
   val stage=FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
   val clockBox=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER }
   clockView=label("",size.toFloat(),Color.WHITE,true).apply { gravity=Gravity.CENTER; setPadding(dp(12),dp(8),dp(12),dp(8)) }
@@ -148,15 +149,51 @@ class MainActivity : Activity() {
   clockBox.addView(clockView)
   clockBox.addView(date)
   val stageParams=FrameLayout.LayoutParams(-1,-2).apply {
-   gravity=when(position) { 0->Gravity.TOP or Gravity.CENTER_HORIZONTAL; 2->Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; else->Gravity.CENTER }
-   topMargin=dp(18); bottomMargin=dp(18)
+   gravity=if(customPosition) Gravity.TOP or Gravity.START else when(position) { 0->Gravity.TOP or Gravity.CENTER_HORIZONTAL; 2->Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; else->Gravity.CENTER }
+   topMargin=if(customPosition) prefs.getInt("clockY",dp(18)) else dp(18)
+   leftMargin=if(customPosition) prefs.getInt("clockX",0) else 0
+   bottomMargin=dp(18)
   }
   stage.addView(clockBox,stageParams)
   page.addView(stage,LinearLayout.LayoutParams(-1,dp(300)))
   fun redrawPosition() {
    val p=clockBox.layoutParams as FrameLayout.LayoutParams
-   p.gravity=when(position) { 0->Gravity.TOP or Gravity.CENTER_HORIZONTAL; 2->Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; else->Gravity.CENTER }
+   p.gravity=if(customPosition) Gravity.TOP or Gravity.START else when(position) { 0->Gravity.TOP or Gravity.CENTER_HORIZONTAL; 2->Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; else->Gravity.CENTER }
+   p.leftMargin=if(customPosition) prefs.getInt("clockX",0) else 0
+   p.topMargin=if(customPosition) prefs.getInt("clockY",dp(18)) else dp(18)
    clockBox.layoutParams=p
+  }
+  var dragX=0f
+  var dragY=0f
+  var initialX=0
+  var initialY=0
+  clockBox.setOnTouchListener { view,event ->
+   if(locked) {
+    if(event.action==android.view.MotionEvent.ACTION_DOWN) toast("Unlock clock position to move it")
+    true
+   } else when(event.action) {
+    android.view.MotionEvent.ACTION_DOWN -> {
+     dragX=event.rawX; dragY=event.rawY
+     val lp=view.layoutParams as FrameLayout.LayoutParams
+     initialX=lp.leftMargin; initialY=lp.topMargin
+     true
+    }
+    android.view.MotionEvent.ACTION_MOVE -> {
+     val lp=view.layoutParams as FrameLayout.LayoutParams
+     lp.gravity=Gravity.TOP or Gravity.START
+     lp.leftMargin=(initialX+(event.rawX-dragX).toInt()).coerceIn(0,(stage.width-view.width).coerceAtLeast(0))
+     lp.topMargin=(initialY+(event.rawY-dragY).toInt()).coerceIn(0,(stage.height-view.height).coerceAtLeast(0))
+     view.layoutParams=lp
+     true
+    }
+    android.view.MotionEvent.ACTION_UP -> {
+     val lp=view.layoutParams as FrameLayout.LayoutParams
+     customPosition=true
+     prefs.edit().putBoolean("customPosition",true).putInt("clockX",lp.leftMargin).putInt("clockY",lp.topMargin).apply()
+     true
+    }
+    else -> true
+   }
   }
   val tick=object:Runnable { override fun run() {
    if(!::clockView.isInitialized || clockView.parent==null) return
@@ -183,11 +220,16 @@ class MainActivity : Activity() {
   val positionRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER }
   listOf("Top","Center","Bottom").forEachIndexed { index,name ->
    positionRow.addView(button(name) {
-    if(!locked) { position=index; prefs.edit().putInt("position",position).apply(); redrawPosition() }
+    if(!locked) { customPosition=false; position=index; prefs.edit().putBoolean("customPosition",false).putInt("position",position).apply(); redrawPosition() }
     else toast("Unlock clock position to move it")
    },LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd=dp(4) })
   }
   page.addView(positionRow)
+  page.addView(label("Or drag the clock anywhere inside the night display.",12f,MUTED))
+  page.addView(button("Reset clock position") {
+   if(!locked) { customPosition=false; position=1; prefs.edit().putBoolean("customPosition",false).putInt("position",1).remove("clockX").remove("clockY").apply(); redrawPosition() }
+   else toast("Unlock clock position to reset it")
+  })
   page.addView(button(if(locked) "Unlock clock position" else "Lock clock position") {
    locked=!locked; prefs.edit().putBoolean("locked",locked).apply()
    toast(if(locked) "Clock position locked" else "Clock position unlocked")
